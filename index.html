@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>ALL FOR ANNAS</title>
+<script src="https://cdn.staticfile.org/hls.js/1.4.14/hls.min.js"></script>
+<style>
+body {
+  margin: 0;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  font-family: Arial, sans-serif;
+}
+video {
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  border-radius: 8px;
+  background: #000;
+}
+#video-title {
+  color: #fff;
+  margin-top: 10px;
+  font-size: 16px;
+  text-align: center;
+}
+@media (max-width: 500px) {
+  video { max-width: 100%; }
+  #video-title { font-size: 14px; margin-top: 6px; }
+}
+</style>
+</head>
+<body>
+<video id="video" controls playsinline></video>
+<div id="video-title"></div>
+
+<script>
+const video = document.getElementById("video");
+const titleEl = document.getElementById("video-title");
+const params = new URLSearchParams(window.location.search);
+const nfcId = params.get("nfc");
+
+if(!nfcId){ 
+  alert("未检测到 NFC ID"); 
+  throw new Error("No NFC"); 
+}
+
+// 指向你的Worker域名
+const workerDomain = "https://nfc-worker.byx540518.workers.dev";
+const videoMap = {
+  "001": [workerDomain + "/m3u8/carousel1/ogg/ogg.m3u8", workerDomain + "/m3u8/carousel1/ec/ec.m3u8"],
+  "002": [workerDomain + "/m3u8/carousel12/rc3/rc3.m3u8", workerDomain + "/m3u8/carousel12/wc/wc.m3u8"],
+  "003": [workerDomain + "/m3u8/single/rc1/rc1.m3u8"],
+  "004": [workerDomain + "/m3u8/single/rc2/rc2.m3u8"],
+  "005": [workerDomain + "/m3u8/single/remember/remember.m3u8"]
+};
+
+const posterMap = {
+  "001": [workerDomain + "/images/carousel1/ogg.png", workerDomain + "/images/carousel1/ec.jpg"],
+  "002": [workerDomain + "/images/carousel12/rc3.png", workerDomain + "/images/carousel12/wc.png"],
+  "003": [workerDomain + "/images/single/rc1.png"],
+  "004": [workerDomain + "/images/single/rc2.jpg"],
+  "005": [workerDomain + "/images/single/remember.jpg"]
+};
+
+const titleMap = {
+  "001": ["奥运大师与玛格丽特——一个人信仰什么，她就会得到什么","欧锦赛大师与玛格丽特——逆风翻盘的开始"],
+  "002": ["全俄黑蝴蝶的故乡——全俄三连冠，前所未有的一场生命之歌","世锦赛黑蝴蝶的故乡——当之无愧的主角"],
+  "003": ["全俄引子与回旋——全俄第一冠，传奇的序章"],
+  "004": ["全俄火鸟——全俄第二冠，不可思议的女孩"],
+  "005": ["纪念格里申冰演——一如往常，别去了花滑之声"]
+};
+
+const nfcAlias = { "006":"001", "007":"002" };
+const realId = nfcAlias[nfcId] || nfcId;
+
+if(!videoMap[realId]){
+  alert("无权限观看"); 
+  throw new Error("Invalid NFC ID"); 
+}
+
+let playlist = videoMap[realId];
+let posters = posterMap[realId];
+let titles = titleMap[realId];
+let index = 0;
+let hlsInstance = null;
+
+function loadVideo(url, startTime=0){
+  video.poster = posters[index];
+  titleEl.textContent = titles[index];
+  titleEl.style.display = "block";
+
+  if (hlsInstance) {
+    hlsInstance.destroy();
+    hlsInstance = null;
+  }
+
+  if(Hls.isSupported()){
+    hlsInstance = new Hls({
+      maxBufferLength: 8,
+      startLevel: 0,
+      enableWorker: true
+    });
+    hlsInstance.loadSource(url);
+    hlsInstance.attachMedia(video);
+    hlsInstance.on(Hls.Events.MANIFEST_PARSED, ()=>{
+      if(startTime>0) video.currentTime = startTime;
+      video.play().catch(err => {});
+    });
+    hlsInstance.on(Hls.Events.ERROR, (e, d)=>{
+      console.error("HLS错误：", d);
+      if(d.fatal) hlsInstance.startLoad();
+    });
+  } else if(video.canPlayType("application/vnd.apple.mpegurl")){
+    video.src = url;
+    video.currentTime = startTime;
+    video.play().catch(err => {});
+  }
+}
+
+video.addEventListener("play",()=>{ titleEl.style.display="none"; });
+video.addEventListener("pause",()=>{ titleEl.style.display="block"; });
+
+video.addEventListener("ended",()=>{
+  titleEl.style.display="block";
+  if(playlist.length > 1){
+    index = (index + 1) % playlist.length;
+    const lastTime = localStorage.getItem("time_"+realId+"_"+index) || 0;
+    loadVideo(playlist[index], lastTime);
+  }
+});
+
+let timeUpdateTimer = null;
+video.addEventListener("timeupdate",()=>{
+  clearTimeout(timeUpdateTimer);
+  timeUpdateTimer = setTimeout(()=>{
+    localStorage.setItem("time_"+realId+"_"+index, video.currentTime);
+  }, 500);
+});
+
+const lastTime = localStorage.getItem("time_"+realId+"_0") || 0;
+loadVideo(playlist[0], lastTime);
+</script>
+</body>
+</html>
